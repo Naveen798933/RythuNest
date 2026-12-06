@@ -1,0 +1,16 @@
+{
+  "name": "RythuNest — Direct Farmer-to-Consumer Marketplace",
+  "short_name": "RythuNest",
+  "description": "Fresh from Farms. Fair Prices. No Middlemen.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fafaf9",
+  "theme_color": "#047857",
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

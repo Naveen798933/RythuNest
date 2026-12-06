@@ -1,0 +1,350 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String   @id @default(cuid())
+  name            String
+  email           String?  @unique
+  phone           String   @unique
+  passwordHash    String
+  role            String   @default("CUSTOMER") // FARMER, CUSTOMER, WHOLESALE, DELIVERY_PARTNER, ADMIN
+  isPhoneVerified Boolean  @default(false)
+  isActive        Boolean  @default(true)
+  preferredLang   String   @default("en") // en, te, hi
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  farmerProfile          FarmerProfile?
+  deliveryPartnerProfile DeliveryPartnerProfile?
+  addresses              CustomerAddress[]
+  ordersAsBuyer          Order[]                  @relation("BuyerOrders")
+  ordersAsDelivery       Order[]                  @relation("DeliveryOrders")
+  reviews                Review[]
+  notifications          Notification[]
+  auditLogs              AuditLog[]
+  groupBuysCreated       GroupBuy[]
+  groupBuyMemberships    GroupBuyMember[]
+}
+
+model FarmerProfile {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  farmName           String
+  farmAddress        String
+  village            String
+  district           String
+  state              String
+  latitude           Float
+  longitude          Float
+  isVerified         Boolean  @default(false)
+  verificationStatus String   @default("PENDING") // PENDING, UNDER_REVIEW, INFO_REQUIRED, VERIFIED, REJECTED, SUSPENDED
+  rejectionReason    String?
+  farmerType         String   @default("LANDOWNER") // LANDOWNER, TENANT, MARGINAL, FPO
+  trustScore         Int      @default(100)
+  riskScore          Int      @default(0)
+  verificationDocUrl String?
+  bankAccountLast4   String?
+  upiId              String?
+  bio                String?
+  profilePhotoUrl    String?
+  completedOrders    Int      @default(0)
+  ratingAvg          Float    @default(0)
+  ratingCount        Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  crops   CropListing[]
+  orders  Order[]       @relation("FarmerOrders")
+  reviews Review[]
+}
+
+model DeliveryPartnerProfile {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vehicleType   String   @default("TWO_WHEELER") // TWO_WHEELER, MINI_TRUCK, COMMERCIAL_TRUCK
+  capacityKg    Float    @default(50)
+  isVerified    Boolean  @default(false)
+  isAvailable   Boolean  @default(true)
+  currentLat    Float?
+  currentLng    Float?
+  earningsTotal Float    @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model CustomerAddress {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label         String   @default("Home")
+  addressLine   String
+  villageOrCity String
+  district      String
+  state         String
+  pincode       String
+  latitude      Float
+  longitude     Float
+  isDefault     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  orders Order[]
+}
+
+model Category {
+  id          String        @id @default(cuid())
+  name        String        @unique
+  slug        String        @unique
+  icon        String        @default("Sprout")
+  description String?
+  crops       CropListing[]
+}
+
+model CropListing {
+  id                     String        @id @default(cuid())
+  farmerId               String
+  farmer                 FarmerProfile @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  categoryId             String
+  category               Category      @relation(fields: [categoryId], references: [id])
+  name                   String
+  variety                String?
+  description            String
+  imagesJson             String        @default("[]")
+  qualityGrade           String        @default("Grade A")
+  storageReq             String?
+  shelfLifeDays          Int           @default(5)
+  totalQuantityKg        Float
+  reservedQuantityKg     Float         @default(0)
+  harvestDate            DateTime?
+  expectedHarvestDate    DateTime?
+  isPreHarvest           Boolean       @default(false)
+  isPaused               Boolean       @default(false)
+  retailEnabled          Boolean       @default(true)
+  retailPrice            Float?
+  retailUnit             String        @default("kg") // kg, g, item, dozen, bunch, packet
+  wholesaleEnabled       Boolean       @default(false)
+  wholesalePrice         Float?
+  wholesaleUnit          String        @default("quintal") // kg, quintal, tonne, crate, bag
+  minWholesaleQty        Float         @default(1)
+  maxWholesaleDistanceKm Float         @default(150)
+  pickupAvailable        Boolean       @default(true)
+  deliveryAvailable      Boolean       @default(true)
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
+
+  orderItems OrderItem[]
+  groupBuys  GroupBuy[]
+}
+
+model Order {
+  id                    String           @id @default(cuid())
+  orderNumber           String           @unique
+  buyerId               String
+  buyer                 User             @relation("BuyerOrders", fields: [buyerId], references: [id])
+  farmerId              String
+  farmer                FarmerProfile    @relation("FarmerOrders", fields: [farmerId], references: [id])
+  orderType             String           @default("RETAIL") // RETAIL, WHOLESALE, GROUP
+  fulfillmentType       String           @default("DELIVERY") // DELIVERY, FARM_PICKUP
+  status                String           @default("PENDING") // PENDING, ACCEPTED, READY_FOR_PICKUP, IN_TRANSIT, DELIVERED, CANCELLED, REJECTED
+  deliveryAddressId     String?
+  deliveryAddress       CustomerAddress? @relation(fields: [deliveryAddressId], references: [id])
+  distanceKm            Float            @default(0)
+  subtotal              Float
+  deliveryFee           Float            @default(0)
+  platformFee           Float            @default(0)
+  taxAmount             Float            @default(0)
+  totalAmount           Float
+  paymentMethod         String           @default("UPI") // UPI, CARD, NETBANKING, COD, PAY_AT_FARM
+  paymentStatus         String           @default("PENDING") // PENDING, PAID, FAILED, REFUNDED
+  idempotencyKey        String?          @unique
+  pickupOtp             String?
+  deliveryOtp           String?
+  confirmedReadyDate    DateTime?
+  estimatedDeliveryDate DateTime?
+  deliveryPartnerId     String?
+  deliveryPartner       User?            @relation("DeliveryOrders", fields: [deliveryPartnerId], references: [id])
+  batchId               String?
+  sealId                String?
+  cancellationReason    String?
+  isEmergencyCancel     Boolean          @default(false)
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  items  OrderItem[]
+  review Review?
+}
+
+model OrderItem {
+  id         String      @id @default(cuid())
+  orderId    String
+  order      Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  cropId     String
+  crop       CropListing @relation(fields: [cropId], references: [id])
+  quantity   Float
+  unit       String
+  unitPrice  Float
+  totalPrice Float
+}
+
+model GroupBuy {
+  id             String           @id @default(cuid())
+  creatorId      String
+  creator        User             @relation(fields: [creatorId], references: [id])
+  cropId         String
+  crop           CropListing      @relation(fields: [cropId], references: [id])
+  title          String
+  locality       String
+  targetQtyKg    Float
+  currentQtyKg   Float            @default(0)
+  bulkPricePerKg Float
+  expiresAt      DateTime
+  status         String           @default("OPEN") // OPEN, CONFIRMED, CANCELLED
+  createdAt      DateTime         @default(now())
+  members        GroupBuyMember[]
+}
+
+model GroupBuyMember {
+  id         String   @id @default(cuid())
+  groupBuyId String
+  groupBuy   GroupBuy @relation(fields: [groupBuyId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  quantityKg Float
+  joinedAt   DateTime @default(now())
+}
+
+model Review {
+  id                 String        @id @default(cuid())
+  orderId            String        @unique
+  order              Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  buyerId            String
+  buyer              User          @relation(fields: [buyerId], references: [id])
+  farmerId           String
+  farmer             FarmerProfile @relation(fields: [farmerId], references: [id])
+  qualityRating      Int
+  freshnessRating    Int
+  reliabilityRating  Int
+  packagingRating    Int
+  deliveryRating     Int
+  overallRating      Float
+  comment            String?
+  isVerifiedPurchase Boolean       @default(true)
+  isReported         Boolean       @default(false)
+  createdAt          DateTime      @default(now())
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      String   @default("INFO")
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id])
+  action     String
+  entityType String
+  entityId   String
+  details    String?
+  createdAt  DateTime @default(now())
+}
+
+model QualityInspection {
+  id                    String   @id @default(cuid())
+  orderId               String
+  batchId               String
+  sealId                String
+  grade                 String   @default("A") // A, B, C
+  declaredWeightKg      Float
+  actualWeightKg        Float
+  topMiddleBottomCheck  Boolean  @default(true)
+  passed                Boolean  @default(true)
+  inspectorId           String
+  notes                 String?
+  createdAt             DateTime @default(now())
+}
+
+model ChainOfCustodyEvent {
+  id        String   @id @default(cuid())
+  orderId   String
+  stage     String   // FARMER_PACKED, PICKUP_VERIFIED, IN_TRANSIT, DELIVERED, DAMAGE_REPORTED
+  actorId   String
+  sealId    String?
+  weightKg  Float?
+  condition String   @default("GOOD") // GOOD, MINOR_DAMAGE, DAMAGED
+  notes     String?
+  createdAt DateTime @default(now())
+}
+
+model FinancialLedger {
+  id             String   @id @default(cuid())
+  orderId        String?
+  type           String   // REVENUE_SERVICE_FEE, DELIVERY_FEE, FARMER_PAYOUT, DELIVERY_PAYOUT, GATEWAY_FEE, RESERVE_CONTRIBUTION, RESERVE_UTILIZATION, REFUND
+  amount         Float
+  description    String
+  idempotencyKey String?  @unique
+  createdAt      DateTime @default(now())
+}
+
+model DisputeCase {
+  id                 String   @id @default(cuid())
+  caseNumber         String   @unique
+  orderId            String
+  complainantId      String
+  category           String   // QUALITY_ISSUE, WEIGHT_MISMATCH, NON_DELIVERY, DAMAGE_IN_TRANSIT, FRAUD_SUSPECTED
+  stage              String   @default("SUBMITTED") // SUBMITTED, EVIDENCE_COLLECTED, UNDER_REVIEW, DECISION, APPEALED, RESOLVED
+  description        String
+  decision           String?
+  compensationAmount Float    @default(0)
+  appealNotes        String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model LegalAgreement {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  titleEn     String
+  titleTe     String
+  version     String   @default("1.0-DRAFT")
+  status      String   @default("DRAFT_PENDING_LEGAL_CLEARANCE")
+  contentHash String
+  summaryEn   String
+  summaryTe   String
+  createdAt   DateTime @default(now())
+}
+
+model UserConsent {
+  id               String   @id @default(cuid())
+  userId           String
+  userRole         String
+  agreementId      String
+  agreementVersion String
+  language         String   @default("en") // en, te
+  contentHash      String
+  marketingOptIn   Boolean  @default(false)
+  acceptedAt       DateTime @default(now())
+}
+
+model ProductRecall {
+  id        String   @id @default(cuid())
+  cropId    String
+  batchId   String
+  reason    String
+  severity  String   @default("HIGH") // LOW, MEDIUM, HIGH, CRITICAL
+  status    String   @default("ACTIVE") // ACTIVE, RESOLVED
+  createdAt DateTime @default(now())
+}
