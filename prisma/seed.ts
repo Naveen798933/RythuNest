@@ -28,7 +28,7 @@ async function main() {
   }
 
   // 2. Users
-  const admin = await prisma.user.upsert({
+  await prisma.user.upsert({
     where: { phone: "9000000001" },
     update: {},
     create: {
@@ -173,7 +173,7 @@ async function main() {
     });
   }
 
-  const wholesale = await prisma.user.upsert({
+  await prisma.user.upsert({
     where: { phone: "9000000005" },
     update: {},
     create: {

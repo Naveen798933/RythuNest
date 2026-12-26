@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 
 export const ALLOWED_MIME_TYPES = new Set([
   "image/jpeg",
@@ -8,6 +8,17 @@ export const ALLOWED_MIME_TYPES = new Set([
 ]);
 
 export const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+
+function getSigningSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("CRITICAL: JWT_SECRET environment variable is required in production.");
+    }
+    return "rythunest-local-dev-only-secret-do-not-use-in-prod";
+  }
+  return secret;
+}
 
 export function validateUploadFile(params: {
   mimeType: string;
@@ -39,8 +50,7 @@ export function createSignedPrivateUrl(
   objectKey: string,
   expiresInSeconds = 300
 ): string {
-  const secret =
-    process.env.JWT_SECRET || "rythunest-local-dev-only-secret-do-not-use-in-prod";
+  const secret = getSigningSecret();
   const expiresAt = Math.floor(Date.now() / 1000) + expiresInSeconds;
   const sig = createHmac("sha256", secret)
     .update(`${objectKey}:${expiresAt}`)
@@ -56,10 +66,12 @@ export function verifySignedPrivateUrl(
   signature: string
 ): boolean {
   if (Math.floor(Date.now() / 1000) > expiresAt) return false;
-  const secret =
-    process.env.JWT_SECRET || "rythunest-local-dev-only-secret-do-not-use-in-prod";
+  const secret = getSigningSecret();
   const expected = createHmac("sha256", secret)
     .update(`${objectKey}:${expiresAt}`)
     .digest("hex");
-  return expected === signature;
+  const expectedBuf = Buffer.from(expected, "hex");
+  const signatureBuf = Buffer.from(signature, "hex");
+  if (expectedBuf.length !== signatureBuf.length) return false;
+  return timingSafeEqual(expectedBuf, signatureBuf);
 }
