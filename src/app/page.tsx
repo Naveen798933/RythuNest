@@ -76,21 +76,19 @@ export default function MarketplacePage() {
   }, []);
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("demo") === "1") {
-      setDemoMode(true);
-    }
+    const id = window.requestAnimationFrame(() => {
+      if (new URLSearchParams(window.location.search).get("demo") === "1") {
+        setDemoMode(true);
+      }
+    });
+    return () => window.cancelAnimationFrame(id);
   }, []);
 
   useEffect(() => {
     if (demoMode) {
-      setCatalogError(false);
-      setLoading(false);
-      setCrops(getDemoCrops({ mode, category, search, preHarvestOnly, lat: coords.lat, lng: coords.lng }));
       return;
     }
     let active = true;
-    setLoading(true);
-    setCatalogError(false);
     const params = new URLSearchParams({
       mode,
       category,
@@ -99,7 +97,14 @@ export default function MarketplacePage() {
       lat: String(coords.lat),
       lng: String(coords.lng),
     });
-    fetch(`/api/crops?${params.toString()}`)
+    Promise.resolve()
+      .then(() => {
+        if (active) {
+          setLoading(true);
+          setCatalogError(false);
+        }
+        return fetch(`/api/crops?${params.toString()}`);
+      })
       .then(async (r) => {
         if (!r.ok) throw new Error("Catalog unavailable");
         const data = await r.json();
@@ -122,6 +127,12 @@ export default function MarketplacePage() {
       active = false;
     };
   }, [mode, category, search, preHarvestOnly, coords, demoMode, retryKey]);
+
+  const displayedCrops = demoMode
+    ? getDemoCrops({ mode, category, search, preHarvestOnly, lat: coords.lat, lng: coords.lng })
+    : crops;
+  const displayedLoading = demoMode ? false : loading;
+  const displayedCatalogError = demoMode ? false : catalogError;
 
   function openCheckout(crop: CropItem) {
     if (demoMode || crop.id.startsWith("demo-")) return;
@@ -295,13 +306,13 @@ export default function MarketplacePage() {
       )}
 
       {/* Product Grid */}
-      {loading ? (
+      {displayedLoading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {[1, 2, 3, 4, 5, 6].map((i) => (
             <div key={i} className="h-80 rounded-2xl bg-stone-200 animate-pulse" />
           ))}
         </div>
-      ) : catalogError ? (
+      ) : displayedCatalogError ? (
         <div className="bg-white rounded-2xl border border-amber-200 p-8 text-center space-y-4" role="alert">
           <p className="text-lg font-semibold text-stone-800">Live catalog temporarily unavailable</p>
           <p className="text-sm text-stone-500">Try again, or explore the read-only demo with sample products.</p>
@@ -310,7 +321,7 @@ export default function MarketplacePage() {
             <button className="px-4 py-2 rounded-lg bg-emerald-700 text-white font-semibold" onClick={() => setDemoMode(true)}>Explore demo catalog</button>
           </div>
         </div>
-      ) : crops.length === 0 ? (
+      ) : displayedCrops.length === 0 ? (
         <div className="bg-white rounded-2xl border border-stone-200 p-12 text-center space-y-2">
           <p className="text-lg font-semibold text-stone-800">No crops match your filters</p>
           <p className="text-sm text-stone-500">Try switching between Retail and Wholesale or clearing your search.</p>
@@ -318,7 +329,7 @@ export default function MarketplacePage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {crops.map((crop) => {
+          {displayedCrops.map((crop) => {
             const price = mode === "WHOLESALE" ? crop.wholesalePrice : crop.retailPrice;
             const unit = mode === "WHOLESALE" ? crop.wholesaleUnit : crop.retailUnit;
             const eligible =
