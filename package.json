@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && (if [ -n \"$DATABASE_URL\" ]; then prisma db push --skip-generate; fi) && next build",
+    "build": "prisma generate && (if [ -n \"$DATABASE_URL\" ]; then prisma db push --skip-generate && node --experimental-strip-types prisma/seed.ts; fi) && next build",
     "start": "next start",
     "lint": "eslint",
     "postinstall": "prisma generate"
