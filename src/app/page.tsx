@@ -15,7 +15,41 @@ import {
   AlertTriangle,
 } from "lucide-react";
 
-import { getDemoCrops, type CropItem } from "@/lib/demo-catalog";
+interface CropItem {
+  id: string;
+  name: string;
+  variety: string | null;
+  description: string;
+  images: string[];
+  qualityGrade: string;
+  shelfLifeDays: number;
+  availableQuantityKg: number;
+  isPreHarvest: boolean;
+  expectedHarvestDate: string | null;
+  retailEnabled: boolean;
+  retailPrice: number | null;
+  retailUnit: string;
+  wholesaleEnabled: boolean;
+  wholesalePrice: number | null;
+  wholesaleUnit: string;
+  minWholesaleQty: number;
+  pickupAvailable: boolean;
+  deliveryAvailable: boolean;
+  distanceKm: number;
+  retailDeliveryEligible: boolean;
+  wholesaleDeliveryEligible: boolean;
+  category: { name: string; slug: string };
+  farmer: {
+    id: string;
+    farmName: string;
+    village: string;
+    district: string;
+    isVerified: boolean;
+    ratingAvg: number;
+    ratingCount: number;
+    user: { name: string };
+  };
+}
 
 interface Address {
   id: string;
@@ -45,7 +79,6 @@ export default function MarketplacePage() {
   const [crops, setCrops] = useState<CropItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [catalogError, setCatalogError] = useState(false);
-  const [demoMode, setDemoMode] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
   const [mode, setMode] = useState<"RETAIL" | "WHOLESALE">("RETAIL");
   const [category, setCategory] = useState("all");
@@ -76,18 +109,6 @@ export default function MarketplacePage() {
   }, []);
 
   useEffect(() => {
-    const id = window.requestAnimationFrame(() => {
-      if (new URLSearchParams(window.location.search).get("demo") === "1") {
-        setDemoMode(true);
-      }
-    });
-    return () => window.cancelAnimationFrame(id);
-  }, []);
-
-  useEffect(() => {
-    if (demoMode) {
-      return;
-    }
     let active = true;
     const params = new URLSearchParams({
       mode,
@@ -126,16 +147,9 @@ export default function MarketplacePage() {
     return () => {
       active = false;
     };
-  }, [mode, category, search, preHarvestOnly, coords, demoMode, retryKey]);
-
-  const displayedCrops = demoMode
-    ? getDemoCrops({ mode, category, search, preHarvestOnly, lat: coords.lat, lng: coords.lng })
-    : crops;
-  const displayedLoading = demoMode ? false : loading;
-  const displayedCatalogError = demoMode ? false : catalogError;
+  }, [mode, category, search, preHarvestOnly, coords, retryKey]);
 
   function openCheckout(crop: CropItem) {
-    if (demoMode || crop.id.startsWith("demo-")) return;
     setSelectedCrop(crop);
     setQuantity(mode === "WHOLESALE" ? crop.minWholesaleQty : 1);
     const eligible = mode === "RETAIL" ? crop.retailDeliveryEligible : crop.wholesaleDeliveryEligible;
@@ -144,7 +158,7 @@ export default function MarketplacePage() {
   }
 
   async function handlePlaceOrder() {
-    if (!selectedCrop || demoMode || selectedCrop.id.startsWith("demo-")) return;
+    if (!selectedCrop) return;
     setSubmitting(true);
     setOrderStatus(null);
     try {
@@ -295,41 +309,29 @@ export default function MarketplacePage() {
         </div>
       </section>
 
-      {demoMode && (
-        <section className="rounded-xl border border-amber-300 bg-amber-50 p-4 flex flex-wrap items-center justify-between gap-3" role="status">
-          <div>
-            <p className="font-semibold text-amber-950">Demo catalog — read-only</p>
-            <p className="text-sm text-amber-900">Sample prices, produce and farms are illustrative. No orders or payments are possible.</p>
-          </div>
-          <button className="text-sm font-semibold text-amber-950 underline" onClick={() => { setDemoMode(false); setSelectedCrop(null); }}>Return to live catalog</button>
-        </section>
-      )}
-
       {/* Product Grid */}
-      {displayedLoading ? (
+      {loading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {[1, 2, 3, 4, 5, 6].map((i) => (
             <div key={i} className="h-80 rounded-2xl bg-stone-200 animate-pulse" />
           ))}
         </div>
-      ) : displayedCatalogError ? (
+      ) : catalogError ? (
         <div className="bg-white rounded-2xl border border-amber-200 p-8 text-center space-y-4" role="alert">
           <p className="text-lg font-semibold text-stone-800">Live catalog temporarily unavailable</p>
-          <p className="text-sm text-stone-500">Try again, or explore the read-only demo with sample products.</p>
+          <p className="text-sm text-stone-500">Please try again in a moment.</p>
           <div className="flex flex-wrap justify-center gap-3">
             <button className="px-4 py-2 rounded-lg border border-emerald-700 text-emerald-800 font-semibold" onClick={() => setRetryKey((value) => value + 1)}>Retry</button>
-            <button className="px-4 py-2 rounded-lg bg-emerald-700 text-white font-semibold" onClick={() => setDemoMode(true)}>Explore demo catalog</button>
           </div>
         </div>
-      ) : displayedCrops.length === 0 ? (
+      ) : crops.length === 0 ? (
         <div className="bg-white rounded-2xl border border-stone-200 p-12 text-center space-y-2">
           <p className="text-lg font-semibold text-stone-800">No crops match your filters</p>
           <p className="text-sm text-stone-500">Try switching between Retail and Wholesale or clearing your search.</p>
-          {!demoMode && <button className="mt-3 text-emerald-700 font-semibold underline" onClick={() => setDemoMode(true)}>Explore demo catalog</button>}
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {displayedCrops.map((crop) => {
+          {crops.map((crop) => {
             const price = mode === "WHOLESALE" ? crop.wholesalePrice : crop.retailPrice;
             const unit = mode === "WHOLESALE" ? crop.wholesaleUnit : crop.retailUnit;
             const eligible =
@@ -341,20 +343,12 @@ export default function MarketplacePage() {
                 className="bg-white rounded-2xl border border-stone-200 overflow-hidden flex flex-col hover:shadow-md transition"
               >
                 <div className="relative h-48 bg-stone-100">
-                  {demoMode ? (
-                    <div className="w-full h-full bg-emerald-50 flex flex-col items-center justify-center gap-2 text-emerald-800">
-                      <Store className="h-9 w-9" aria-hidden="true" />
-                      <span className="font-semibold">{crop.name}</span>
-                      <span className="text-xs">Sample listing</span>
-                    </div>
-                  ) : (
-                    <img
-                      src={crop.images[0] || "https://images.unsplash.com/photo-1542838132-92c53300491e?w=800&q=80"}
-                      alt={crop.name}
-                      loading="lazy"
-                      className="w-full h-full object-cover"
-                    />
-                  )}
+                  <img
+                    src={crop.images[0] || "https://images.unsplash.com/photo-1542838132-92c53300491e?w=800&q=80"}
+                    alt={crop.name}
+                    loading="lazy"
+                    className="w-full h-full object-cover"
+                  />
                   <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
                     <span className="px-2.5 py-1 rounded-full bg-white/95 text-stone-800 text-xs font-semibold shadow-xs">
                       {crop.distanceKm} km away
@@ -417,11 +411,10 @@ export default function MarketplacePage() {
 
                     <button
                       onClick={() => openCheckout(crop)}
-                      disabled={demoMode}
-                      className="w-full py-2.5 rounded-xl bg-emerald-700 text-white text-sm font-semibold hover:bg-emerald-800 transition flex items-center justify-center gap-2 disabled:cursor-not-allowed disabled:bg-stone-400"
+                      className="w-full py-2.5 rounded-xl bg-emerald-700 text-white text-sm font-semibold hover:bg-emerald-800 transition flex items-center justify-center gap-2"
                     >
                       <ShoppingCart className="w-4 h-4" />
-                      {demoMode ? "Preview only" : crop.isPreHarvest ? "Reserve Pre-Harvest" : "Order Direct"}
+                      {crop.isPreHarvest ? "Reserve Pre-Harvest" : "Order Direct"}
                     </button>
                   </div>
                 </div>

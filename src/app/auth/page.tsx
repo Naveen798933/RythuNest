@@ -2,15 +2,6 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ShieldCheck } from "lucide-react";
-
-const DEMO_ACCOUNTS = [
-  { label: "Customer (Ananya)", email: "ananya@rythunest.in", role: "CUSTOMER" },
-  { label: "Farmer (Rama Rao)", email: "rama@rythunest.in", role: "FARMER" },
-  { label: "Wholesale (FreshMart)", email: "wholesale@rythunest.in", role: "WHOLESALE" },
-  { label: "Delivery (Suresh)", email: "suresh@rythunest.in", role: "DELIVERY_PARTNER" },
-  { label: "Admin", email: "admin@rythunest.in", role: "ADMIN" },
-];
 
 export default function AuthPage() {
   const router = useRouter();
@@ -220,25 +211,6 @@ export default function AuthPage() {
             </button>
           </form>
         )}
-
-        <div className="pt-4 border-t border-stone-100 space-y-2">
-          <p className="text-xs font-semibold text-stone-500 flex items-center gap-1.5">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-            Quick Demo Sign-In (Password: password123)
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {DEMO_ACCOUNTS.map((acc) => (
-              <button
-                key={acc.email}
-                type="button"
-                onClick={() => handleLogin(acc.email, "password123")}
-                className="px-2.5 py-1.5 rounded-lg bg-stone-100 hover:bg-emerald-50 hover:text-emerald-800 text-xs font-medium transition"
-              >
-                {acc.label}
-              </button>
-            ))}
-          </div>
-        </div>
       </div>
     </div>
   );
